@@ -32,7 +32,7 @@ export async function createClient() {
     timeout: 60000,
     headers: {
       "Referer": INDEX,
-      "User-Agent": "Mozilla/5.0",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
       "Accept-Language": "zh-TW,zh;q=0.9"
     }
   }));

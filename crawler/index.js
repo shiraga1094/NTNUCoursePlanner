@@ -56,22 +56,31 @@ async function fetchAllSemesters() {
   
   console.log(`\n========== 當前學期設定：${currentYear}-${currentTerm} ==========`);
   
-  // Check if next semester is available (auto-update detection)
-  const next = getNextTerm(currentYear, currentTerm);
-  console.log(`\n檢查新學期 ${next.year}-${next.term} 是否可用...`);
-  
-  try {
-    const { courses } = await fetchAll(next.year, next.term);
-    if (courses && courses.length > 0) {
-      console.log(`✓ 發現新學期！更新當前學期為 ${next.year}-${next.term}`);
-      currentYear = next.year;
-      currentTerm = next.term;
-      saveConfig(currentYear, currentTerm);
-    } else {
-      console.log(`✗ 新學期尚未開放，維持當前學期 ${currentYear}-${currentTerm}`);
+  // Keep advancing until a semester has no courses yet.
+  // Results are cached so the same semester is not crawled twice.
+  const fetched = new Map();
+  while (true) {
+    const next = getNextTerm(currentYear, currentTerm);
+    const nextName = `${next.year}-${next.term}`;
+    console.log(`\n檢查新學期 ${nextName} 是否可用...`);
+
+    let result = null;
+    try {
+      result = await fetchAll(next.year, next.term);
+    } catch (err) {
+      console.log(`  → 檢查失敗: ${err.message}`);
     }
-  } catch (err) {
-    console.log(`✗ 新學期尚未開放，維持當前學期 ${currentYear}-${currentTerm}`);
+
+    if (!result?.courses?.length) {
+      console.log(`✗ 新學期尚未開放，維持當前學期 ${currentYear}-${currentTerm}`);
+      break;
+    }
+
+    console.log(`✓ 發現新學期！更新當前學期為 ${nextName}`);
+    fetched.set(nextName, result);
+    currentYear = next.year;
+    currentTerm = next.term;
+    saveConfig(currentYear, currentTerm);
   }
   
   // Collect 6 semesters counting back from current
@@ -102,7 +111,7 @@ async function fetchAllSemesters() {
     console.log(`\n[${semesterName}] 開始抓取...`);
     
     try {
-      const { courses, denseMap } = await fetchAll(year, term);
+      const { courses, denseMap } = fetched.get(semesterName) ?? await fetchAll(year, term);
       
       if (!courses || courses.length === 0) {
         console.log(`[${semesterName}] 沒有課程資料，跳過`);
@@ -142,6 +151,11 @@ async function fetchAllSemesters() {
   console.log(`成功: ${successCount} 個學期`);
   console.log(`跳過: ${skipCount} 個學期`);
   console.log(`資料儲存於: ${DATA_DIR}`);
+
+  // Fail the workflow run instead of reporting success with no data
+  if (successCount === 0) {
+    throw new Error("所有學期都抓取失敗");
+  }
 }
 
 (async () => {
